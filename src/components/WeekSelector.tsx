@@ -26,16 +26,15 @@ const WeekSelector = ({
 
   return (
     <div className="col-span-6 flex select-none items-center justify-between gap-3">
-      <span className="flex shrink-0 items-center gap-3">
-        <span className="text-xs">{currentYear}</span>
-        <button
-          type="button"
-          className="cursor-pointer px-1 py-1 text-xs text-black underline decoration-transparent underline-offset-2 hover:decoration-current focus:outline-none focus-visible:shadow-[0_0_2px_2px_var(--color-focus)] dark:text-gray-300"
-          onClick={onOpenSettings}
-        >
-          Settings
-        </button>
-      </span>
+      <button
+        type="button"
+        className="shrink-0 cursor-pointer px-1 py-1 text-xs text-black underline decoration-transparent underline-offset-2 hover:decoration-current focus:outline-none focus-visible:shadow-[0_0_2px_2px_var(--color-focus)] dark:text-gray-300"
+        title="Import and export"
+        aria-label={`${currentYear}, import and export`}
+        onClick={onOpenSettings}
+      >
+        {currentYear}
+      </button>
 
       <span className="flex min-w-0 flex-row items-center gap-4">
         <ol className="m-0 min-w-0 list-none cursor-pointer overflow-x-auto p-0 whitespace-nowrap">

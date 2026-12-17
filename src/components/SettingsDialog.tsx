@@ -15,7 +15,6 @@ import {
   parseJournalExport,
   readJournalEntries,
   serializeJournalExport,
-  type ImportMode,
   type JournalComparison,
   type JournalEntries,
 } from "../utils/journalTransfer";
@@ -33,7 +32,6 @@ type ChosenFile = {
 type ImportStep =
   | { kind: "choose" }
   | { kind: "preview"; file: ChosenFile }
-  | { kind: "confirm-replace"; file: ChosenFile }
   | { kind: "done"; written: number; removed: number };
 
 const MAX_IMPORT_BYTES = 4_500_000;
@@ -42,28 +40,11 @@ function notesLabel(count: number): string {
   return `${count} ${count === 1 ? "note" : "notes"}`;
 }
 
-function overlapSentence(count: number): string {
-  if (count === 0) return "None of these notes are in this browser yet.";
-  if (count === 1) return "1 note already in this browser will be updated.";
-  return `${count} notes already in this browser will be updated.`;
-}
-
-function addedSentence(comparison: JournalComparison): string | null {
-  const added = comparison.incoming - comparison.overlap;
-  if (added <= 0 || comparison.overlap === 0) return null;
-  if (added === 1) return "1 note will be added.";
-  return `${added} notes will be added.`;
-}
-
-function onlyHereSentence(count: number): string {
-  if (count === 1) {
-    return "1 note only in this browser stays if you merge, and is deleted if you replace.";
-  }
-  return `${count} notes only in this browser stay if you merge, and are deleted if you replace.`;
-}
-
 function replaceWarning(comparison: JournalComparison): string {
   if (comparison.incoming === 0) {
+    if (comparison.current === 0) {
+      return "This file has no notes, and this browser has none either.";
+    }
     return `This deletes ${notesLabel(comparison.current)} saved in this browser. This cannot be undone.`;
   }
 
@@ -193,11 +174,11 @@ function SettingsDialog({ onClose, onImported }: SettingsDialogProps) {
     if (file) void readFile(file);
   }
 
-  function commit(mode: ImportMode, file: ChosenFile) {
+  function commit(file: ChosenFile) {
     if (importing.current) return;
     importing.current = true;
     try {
-      const result = applyJournalImport(localStorage, file.entries, mode);
+      const result = applyJournalImport(localStorage, file.entries, "replace");
       refreshBrowserEntries();
       setError(null);
       setStep({ kind: "done", written: result.written, removed: result.removed });
@@ -213,10 +194,6 @@ function SettingsDialog({ onClose, onImported }: SettingsDialogProps) {
 
   function handleCancel(event: SyntheticEvent<HTMLDialogElement>) {
     event.preventDefault();
-    if (step.kind === "confirm-replace") {
-      setStep({ kind: "preview", file: step.file });
-      return;
-    }
     onClose();
   }
 
@@ -253,18 +230,17 @@ function SettingsDialog({ onClose, onImported }: SettingsDialogProps) {
     acceptFiles(event.dataTransfer.files);
   }
 
-  const chosenFile =
-    step.kind === "preview" || step.kind === "confirm-replace" ? step.file : null;
-  const comparison = chosenFile
-    ? compareJournals(browserEntries, chosenFile.entries)
-    : null;
-  const added =
-    step.kind === "preview" && comparison ? addedSentence(comparison) : null;
+  const comparison =
+    step.kind === "preview"
+      ? compareJournals(browserEntries, step.file.entries)
+      : null;
+  const importDoesNothing =
+    comparison !== null && comparison.incoming === 0 && comparison.current === 0;
 
   return (
     <dialog
       ref={dialogRef}
-      aria-labelledby="settings-title"
+      aria-labelledby="transfer-title"
       className="m-auto max-h-[calc(100%-2rem)] w-[min(28rem,calc(100%-2rem))] overflow-y-auto rounded-lg border border-(--color-menu-border) bg-(--color-menu-bg) p-5 text-left text-sm leading-normal text-(--color-menu-text) shadow-lg backdrop:bg-black/40"
       onCancel={handleCancel}
       onClick={handleBackdropClick}
@@ -272,28 +248,22 @@ function SettingsDialog({ onClose, onImported }: SettingsDialogProps) {
       onDrop={(event) => {
         event.preventDefault();
         if (event.target !== event.currentTarget) return;
-        if (step.kind === "confirm-replace" || step.kind === "done") return;
+        if (step.kind === "done") return;
         acceptFiles(event.dataTransfer.files);
       }}
     >
       <div className="mb-4 flex items-start justify-between gap-4">
-        <h2 id="settings-title" className="text-base">
-          Settings
+        <h2 id="transfer-title" className="text-base">
+          Import and export
         </h2>
         <button type="button" className={quietButtonClass} onClick={onClose}>
           Close
         </button>
       </div>
 
-      <p>
-        Notes are saved in this browser. Export a file to move them to another
-        browser, then import that file there.
-      </p>
-
-      <section className="mt-5">
-        <h3 className="text-xs font-normal uppercase tracking-wide">
-          In this browser
-        </h3>
+      <section>
+        <h3 className="text-xs font-normal uppercase tracking-wide">Export</h3>
+        <p className="mt-2">Download the notes saved in this browser.</p>
         <p className="mt-2">
           {browserCount === 0 ? "No notes yet." : `${notesLabel(browserCount)} saved.`}
         </p>
@@ -311,9 +281,8 @@ function SettingsDialog({ onClose, onImported }: SettingsDialogProps) {
       </section>
 
       <section className="mt-5 border-t border-(--color-menu-border) pt-5">
-        <h3 className="text-xs font-normal uppercase tracking-wide">
-          Bring in a file
-        </h3>
+        <h3 className="text-xs font-normal uppercase tracking-wide">Import</h3>
+        <p className="mt-2">Replace the notes in this browser with a file.</p>
 
         {error && (
           <p role="alert" className="mt-3">
@@ -342,60 +311,19 @@ function SettingsDialog({ onClose, onImported }: SettingsDialogProps) {
           <div className="mt-3 flex flex-col gap-3">
             <p className="break-all">{step.file.name}</p>
             <p>{describeJournalEntries(step.file.entries)}</p>
-            {comparison.incoming > 0 && <p>{overlapSentence(comparison.overlap)}</p>}
-            {added && <p>{added}</p>}
-            {comparison.onlyHere > 0 && <p>{onlyHereSentence(comparison.onlyHere)}</p>}
-            {comparison.incoming === 0 && (
-              <p>This file has no notes. Replacing would delete the notes in this browser.</p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className={primaryButtonClass}
-                disabled={comparison.incoming === 0}
-                onClick={() => commit("merge", step.file)}
-              >
-                Merge notes
-              </button>
-              <button
-                type="button"
-                className={quietButtonClass}
-                disabled={comparison.incoming === 0 && comparison.current === 0}
-                onClick={() => setStep({ kind: "confirm-replace", file: step.file })}
-              >
-                {comparison.onlyHere > 0 || comparison.incoming === 0
-                  ? "Delete and replace"
-                  : "Replace notes"}
-              </button>
-            </div>
-            <FilePicker className={`${quietButtonClass} self-start`} onFile={readFile}>
-              Choose a different file
-            </FilePicker>
-          </div>
-        )}
-
-        {step.kind === "confirm-replace" && comparison && (
-          <div className="mt-3 flex flex-col gap-3">
-            <p className="break-all">{step.file.name}</p>
             <p>{replaceWarning(comparison)}</p>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                className={quietButtonClass}
-                autoFocus
-                onClick={() => setStep({ kind: "preview", file: step.file })}
-              >
-                Back
-              </button>
-              <button
-                type="button"
                 className={primaryButtonClass}
-                onClick={() => commit("replace", step.file)}
+                disabled={importDoesNothing}
+                onClick={() => commit(step.file)}
               >
-                {comparison.onlyHere > 0 || comparison.incoming === 0
-                  ? "Delete and replace"
-                  : "Replace notes"}
+                Import
               </button>
+              <FilePicker className={quietButtonClass} onFile={readFile}>
+                Choose a different file
+              </FilePicker>
             </div>
           </div>
         )}
