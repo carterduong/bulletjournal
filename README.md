@@ -4,6 +4,14 @@ A minimalist digital weekly bullet journal built with [React](https://react.dev/
 
 Data is stored in localStorage — don't store any sensitive data.
 
+## Moving browsers
+
+Notes stay in the browser you have open. To move them from Arc to Dia, or to any other browser:
+
+1. In the browser that has your notes, choose **Settings**, then **Export**.
+2. In the other browser, open the journal, choose **Settings**, and choose that file.
+3. **Merge notes** keeps notes that exist only in the browser you are importing into. **Replace** makes this browser match the file and deletes notes the file does not contain.
+
 Forked from Bastian Allgeier's [Bullet Journal](https://github.com/bastianallgeier/bulletjournal).
 
 ## Getting Started
@@ -30,6 +38,6 @@ This project uses [pnpm](https://pnpm.io/). If you don't have it, enable via Cor
 ## Todo
 
 - [x] Add week switcher
-- [ ] Settings (?)
+- [x] Settings
 - [ ] Year switcher
-- [ ] Import/Export data
+- [x] Import/Export data

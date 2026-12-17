@@ -25,6 +25,7 @@ import { DailyNoteEditor } from "./DailyNoteEditor";
 
 type PlanAreaProps = {
   weekNumber: number;
+  journalRevision: number;
 };
 
 type ContextMenuState = {
@@ -65,7 +66,7 @@ function applyNoteValues(entries: NotesMap) {
   }
 }
 
-const PlanArea = ({ weekNumber }: PlanAreaProps) => {
+const PlanArea = ({ weekNumber, journalRevision }: PlanAreaProps) => {
   const now = new Date();
   const todayDOY = getDayOfYear(now);
   const dates = getDatesFromWeekNumber(weekNumber);
@@ -81,7 +82,7 @@ const PlanArea = ({ weekNumber }: PlanAreaProps) => {
     const nextMonth = getMonthForWeek(nextDates, new Date());
     moveHistoryRef.current.clear();
     setNotes(loadNotes(buildNoteKeys(nextDates, weekNumber, nextMonth)));
-  }, [weekNumber]);
+  }, [weekNumber, journalRevision]);
 
   function handleInput(key: string, value: string) {
     moveHistoryRef.current.recordEdit();
